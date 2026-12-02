@@ -14,6 +14,7 @@ An Android app that makes YouTube, Instagram, Facebook and TikTok calmer, inside
 - **Daily limits.** After 60 minutes a day in an app (adjustable), it's locked until tomorrow. Typing a sentence gets 10 more minutes; pasting is blocked.
 - **Grey screen** inside these apps only, switching back to colour when you leave (needs a one-time setup step, see below).
 - **Skips YouTube ads** by tapping "Skip ad" the moment it appears. Unskippable ads still play.
+- **YouTube without ads.** Watch YouTube inside Goosle, signed in to your account, with every ad removed: none before, during or after videos, and none in the feed. The ad schedule is stripped out of YouTube's video data before the player sees it, ad requests are blocked, ad boxes are hidden, and any ad that still starts is skipped to its end. Shorts, AI slop and suggested videos are hidden, home is your subscriptions plus this week's focus topics, and it keeps playing in the background (with notification controls) or in a picture-in-picture window. When you open the YouTube app or a YouTube link, Goosle asks whether to watch it ad-free in Goosle instead.
 - **Ad blocker for all apps.** Blocks ads and trackers in every app, game and browser on the phone, using a list of about 76,000 ad/tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts), MIT). It runs as a local VPN that only handles address lookups: lookups for ad servers are refused, everything else goes to your chosen DNS provider (Cloudflare by default). Shows what it blocked, lets you allow or add domains, skip apps that break, and update the list.
 - **Today's minutes** per app, on the main screen.
 
@@ -43,7 +44,8 @@ No computer? *Settings → Digital Wellbeing → Bedtime mode → Grayscale* gre
 - **Android only.** iPhones don't allow any app to see inside other apps.
 - **Hiding works by covering, not deleting.** Android doesn't let one app remove parts of another app, so Goosle draws over them. While you scroll fast, a cover can lag a moment behind.
 - **Not yet tested on a real phone**, because the build machine has no emulator. Labels are matched in English; with the phone in another language some may slip through. If anything gets through, use the **Detection helper**: record IDs while the Reels/Shorts screen is open, then add the new one for that app.
-- **The ad blocker can't remove ads inside YouTube, Instagram, Facebook or TikTok**: those apps serve ads from the same servers as their videos and posts, so blocking them would break the app. It also can't see lookups from apps or browsers that use their own encrypted DNS (for example Chrome with "Secure DNS" set to a provider), and only one VPN app can run at a time.
+- **The ad blocker can't remove ads inside the YouTube, Instagram, Facebook or TikTok apps**: those apps serve ads from the same servers as their videos and posts, so blocking them would break the app. For YouTube, use YouTube in Goosle instead. Apps that make you watch an ad to unlock something (a free movie, a reward) may refuse to continue when the ad is blocked; Goosle doesn't fake watching the ad.
+- **YouTube fights ad blockers.** When YouTube changes its site, an ad may slip through until the rules in `assets/youtube/goosle.js` are updated. Google may also refuse sign-in inside the app on some accounts. It also can't see lookups from apps or browsers that use their own encrypted DNS (for example Chrome with "Secure DNS" set to a provider), and only one VPN app can run at a time.
 - **AI slop is spotted from words only.** AI-made videos that never mention AI in their title, caption or channel name get through. In-feed ads and sponsored posts inside these apps aren't detected.
 - **Not on Google Play.** Play restricts accessibility-service apps, so this is installed directly from the APK.
 
@@ -58,7 +60,7 @@ Needs JDK 17+ and the Android SDK (platform 36).
 
 The release build is signed with the debug key so it installs without extra setup. Use your own signing key before sharing it widely.
 
-Tests: `./gradlew testDebugUnitTest` (DNS packet handling and block-list parsing).
+Tests: `./gradlew testDebugUnitTest` (DNS packet handling and block-list parsing) and `node tools/test-youtube-script.js` (the YouTube ad-removal script against YouTube-shaped pages; needs Playwright).
 
 ## Code
 
@@ -70,6 +72,12 @@ app/src/main/java/app/goosle/
   Prefs.kt           settings and daily usage (on-device only)
   Grayscale.kt       grey screen while a watched app is open
   AdBlockService.kt  phone-wide ad blocker (local DNS-only VPN, block list, DNS packet handling)
+  YouTubeActivity.kt YouTube in Goosle (ad-free web player, filters, picture-in-picture)
+  PlaybackService.kt background play with notification controls
+  LinkActivity.kt    "watch ad-free in Goosle?" for YouTube links
+app/src/main/assets/
+  youtube/goosle.js  removes YouTube ads, Shorts and slop from the page
+  blocklist.txt, mobile-ads.txt  ad and tracker domains
   MainActivity.kt    the settings screen
 ```
 

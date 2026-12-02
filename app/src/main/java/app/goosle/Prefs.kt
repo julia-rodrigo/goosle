@@ -100,6 +100,22 @@ class Prefs(context: Context) {
         get() = if (sp.contains("slop.words")) list("slop.words") else Slop.DEFAULT_WORDS
         set(v) = putList("slop.words", v)
 
+    /* ---------------- YouTube in Goosle ---------------- */
+
+    /** What happens when the YouTube app opens or a YouTube link is tapped: "ask", "goosle" or "app". */
+    var youtubeOpen: String
+        get() = sp.getString("yt.open", "ask") ?: "ask"
+        set(v) = sp.edit().putString("yt.open", v).apply()
+
+    var ytBackgroundPlay: Boolean
+        get() = sp.getBoolean("yt.background", true)
+        set(v) = sp.edit().putBoolean("yt.background", v).apply()
+
+    /** Go into picture-in-picture automatically when leaving a playing video. */
+    var ytAutoPip: Boolean
+        get() = sp.getBoolean("yt.autoPip", true)
+        set(v) = sp.edit().putBoolean("yt.autoPip", v).apply()
+
     /* ---------------- Ad blocker (all apps) ---------------- */
 
     var adBlock: Boolean

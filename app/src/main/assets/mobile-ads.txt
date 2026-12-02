@@ -1,0 +1,26 @@
+# Mobile ad networks used inside apps and games, added on top of blocklist.txt.
+# Each entry also blocks its subdomains.
+pangle.io
+pangleglobal.com
+rayjump.com
+mintegral.net
+mintegral.com
+inner-active.mobi
+fyber.com
+supersonicads.com
+ironsrc.mobi
+vungle.com
+chartboost.com
+adcolony.com
+applovin.com
+applvn.com
+tapjoyads.com
+startappservice.com
+liftoff.io
+adsmoloco.com
+bidmachine.io
+mobilefuse.com
+smaato.net
+pubnative.net
+verve.com
+yandexadexchange.net

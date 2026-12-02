@@ -181,7 +181,7 @@ object Blocklist {
         val f = file(ctx)
         val text = if (f.exists()) f.readText().also { source = "updated list" }
         else ctx.assets.open("blocklist.txt").bufferedReader().readText().also { source = "built-in list" }
-        domains = parse(text)
+        domains = parse(text) + mobileAdNetworks(ctx)
     }
 
     /** Accepts plain domain lists and hosts files ("0.0.0.0 example.com"). */
@@ -197,6 +197,10 @@ object Blocklist {
         return out
     }
 
+    /** Ad networks used inside apps and games (AdMob, Unity, AppLovin…), always added on top. */
+    private fun mobileAdNetworks(ctx: Context): Set<String> =
+        runCatching { parse(ctx.assets.open("mobile-ads.txt").bufferedReader().readText()) }.getOrDefault(emptySet())
+
     /** Downloads the latest list. Call off the main thread. Returns the number of domains. */
     fun update(ctx: Context): Int {
         val conn = URL(UPDATE_URL).openConnection() as HttpURLConnection
@@ -206,7 +210,7 @@ object Blocklist {
         val parsed = parse(text)
         require(parsed.size > 10_000) { "List looks wrong (${parsed.size} entries)" }
         file(ctx).writeText(parsed.joinToString("\n"))
-        domains = parsed
+        domains = parsed + mobileAdNetworks(ctx)
         source = "updated list"
         return parsed.size
     }

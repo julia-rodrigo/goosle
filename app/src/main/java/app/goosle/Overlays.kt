@@ -117,6 +117,25 @@ class Overlays(private val service: AccessibilityService) {
         card.addView(buttons(primary("Go back") { onBack() }, secondary("Close ${app.name}") { dismiss(); onHome() }))
     }
 
+    /** Shown when the YouTube app opens: watch ad-free in Goosle, or carry on in the app. */
+    fun showYouTubeChoice(app: TargetApp, onGoosle: (remember: Boolean) -> Unit, onApp: (remember: Boolean) -> Unit) =
+        show(app, "ytchoice") { card ->
+            card.addView(title("Open in Goosle without ads?"))
+            card.addView(body("You opened the YouTube app."))
+            val remember = android.widget.CheckBox(service).apply {
+                text = "Remember my choice"
+                setTextColor(FG)
+                buttonTintList = android.content.res.ColorStateList.valueOf(FG)
+            }
+            card.addView(buttons(
+                primary("Watch ad-free in Goosle") { val r = remember.isChecked; dismiss(); onGoosle(r) },
+                secondary("Use the YouTube app (with ads)") { val r = remember.isChecked; dismiss(); onApp(r) },
+            ))
+            card.addView(remember, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(12)
+            })
+        }
+
     fun showBlocked(app: TargetApp, onHome: () -> Unit) = show(app, "block") { card ->
         card.addView(title("${app.name} is blocked"))
         card.addView(body(

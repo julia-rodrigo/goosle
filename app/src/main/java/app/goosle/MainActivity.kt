@@ -112,6 +112,7 @@ fun Home(prefs: Prefs) {
                 Focus(prefs, refresh)
                 AppsCard(prefs, refresh)
                 SlopCard(prefs, refresh)
+                YouTubeCard(ctx, prefs, refresh)
                 AdBlockCard(ctx, prefs, refresh)
                 Breaks(prefs, refresh)
                 Today(prefs)
@@ -265,6 +266,54 @@ private fun SlopCard(prefs: Prefs, refresh: () -> Unit) {
 }
 
 /* -------------------------------------------------------------------- */
+/* YouTube without ads                                                   */
+/* -------------------------------------------------------------------- */
+
+@Composable
+private fun YouTubeCard(ctx: Context, prefs: Prefs, refresh: () -> Unit) {
+    Card(highlight = true) {
+        Text("YouTube without ads", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Text(
+            "Watch YouTube inside Goosle, signed in to your account, with every ad removed: none before, during or after videos, " +
+                "and none in the feed. Shorts, AI slop and suggested videos are hidden too.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = { YouTubeActivity.open(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Open YouTube in Goosle") }
+
+        Text("When I open the YouTube app or a YouTube link", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("ask" to "Ask me", "goosle" to "Use Goosle", "app" to "Use YouTube app").forEach { (v, label) ->
+                FilterChip(selected = prefs.youtubeOpen == v, onClick = { prefs.youtubeOpen = v; refresh() }, label = { Text(label) })
+            }
+        }
+        ToggleRow("Keep playing in the background", prefs.ytBackgroundPlay, "With the screen off or in other apps, with controls in your notifications.") {
+            prefs.ytBackgroundPlay = it; refresh()
+        }
+        ToggleRow("Picture-in-picture when I leave", prefs.ytAutoPip, "A playing video shrinks to a small floating window.") {
+            prefs.ytAutoPip = it; refresh()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            Text(
+                "To catch YouTube links tapped in other apps: open Goosle's link settings → Add link → tick the YouTube addresses. " +
+                    "You can also share any YouTube video to Goosle.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")),
+                    )
+                }
+            }) { Text("Open link settings") }
+        }
+        Text(
+            "YouTube changes its site to fight ad blockers, so now and then an ad may slip through until Goosle is updated.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/* -------------------------------------------------------------------- */
 /* Ad blocker                                                            */
 /* -------------------------------------------------------------------- */
 
@@ -317,7 +366,7 @@ private fun AdBlockCard(ctx: Context, prefs: Prefs, refresh: () -> Unit) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("Ad blocker for all apps", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Text(
-                    "Blocks ads and trackers in apps, games and browsers across the whole phone.",
+                    "Stops ads and trackers in every app, game and browser on the phone, including the big in-app ad networks (AdMob, Unity, AppLovin and more).",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
