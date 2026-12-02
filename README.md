@@ -15,7 +15,9 @@ An Android app that makes YouTube, Instagram, Facebook and TikTok calmer, inside
 - **Grey screen** inside these apps only, switching back to colour when you leave (needs a one-time setup step, see below).
 - **Skips YouTube ads** by tapping "Skip ad" the moment it appears. Unskippable ads still play.
 - **YouTube without ads.** Watch YouTube inside Goosle, signed in to your account, with every ad removed: none before, during or after videos, and none in the feed. The ad schedule is stripped out of YouTube's video data before the player sees it, ad requests are blocked, ad boxes are hidden, and any ad that still starts is skipped to its end. Shorts, AI slop and suggested videos are hidden, home is your subscriptions plus this week's focus topics, and it keeps playing in the background (with notification controls) or in a picture-in-picture window. When you open the YouTube app or a YouTube link, Goosle asks whether to watch it ad-free in Goosle instead.
-- **Ad blocker for all apps.** Blocks ads and trackers in every app, game and browser on the phone, using a list of about 76,000 ad/tracker domains ([StevenBlack/hosts](https://github.com/StevenBlack/hosts), MIT). It runs as a local VPN that only handles address lookups: lookups for ad servers are refused, everything else goes to your chosen DNS provider (Cloudflare by default). Shows what it blocked, lets you allow or add domains, skip apps that break, and update the list.
+- **Ad blocker for all apps.** Stops ads and trackers in every app, game and browser on the phone. It runs as a local VPN that only handles address lookups: lookups for ad servers are refused, everything else goes to your chosen DNS provider (Cloudflare by default). It starts with a built-in list ([StevenBlack/hosts](https://github.com/StevenBlack/hosts), MIT) plus the big in-app ad networks, then downloads [HaGeZi's Multi PRO](https://github.com/hagezi/dns-blocklists) (~220k ad, tracker and scam domains) and refreshes weekly. It also blocks private encrypted-DNS services so apps and browsers can't skip it, and warns if the phone's Private DNS setting would bypass it.
+- **App ad check.** Pick any app and use it for a minute: only that app goes through Goosle while checking, so Goosle lists every server it used, sorted into blocked ad servers, likely ads (one tap to block) and the app's own servers. A per-app switch lets ads through for apps that refuse to work without them.
+- **Anime.** Search any anime or episode ("frieren episode 5") using [AniList](https://anilist.co)'s free API, and see where it's legally streamed. Free official episodes on YouTube play ad-free in Goosle.
 - **Today's minutes** per app, on the main screen.
 
 Everything stays on the phone. Nothing is sent anywhere.
@@ -75,9 +77,12 @@ app/src/main/java/app/goosle/
   YouTubeActivity.kt YouTube in Goosle (ad-free web player, filters, picture-in-picture)
   PlaybackService.kt background play with notification controls
   LinkActivity.kt    "watch ad-free in Goosle?" for YouTube links
+  AdCheck*.kt        App ad check (records one app's lookups, sorts out its ad servers)
+  AnimeActivity.kt   anime search and legal places to watch (AniList API)
 app/src/main/assets/
   youtube/goosle.js  removes YouTube ads, Shorts and slop from the page
-  blocklist.txt, mobile-ads.txt  ad and tracker domains
+  blocklist.txt, mobile-ads.txt  built-in ad and tracker domains
+  encrypted-dns.txt  private DNS services blocked so apps can't skip the blocker
   MainActivity.kt    the settings screen
 ```
 

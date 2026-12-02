@@ -30,10 +30,17 @@ class AdBlockService : VpnService() {
     @Volatile private var running = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopBlocking()
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopBlocking()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_RESTART -> {
+                // Settings changed (excluded apps, App ad check started or stopped): rebuild the tunnel.
+                stopBlocking()
+                if (checkingPackage == null && !Prefs(this).adBlock) { stopSelf(); return START_NOT_STICKY }
+            }
         }
         startBlocking()
         return START_STICKY
@@ -59,13 +66,19 @@ class AdBlockService : VpnService() {
         val prefs = Prefs(this)
         Blocklist.load(this)
 
+        val checking = checkingPackage
         val builder = Builder()
-            .setSession("Goosle ad blocker")
+            .setSession(if (checking != null) "Goosle app ad check" else "Goosle ad blocker")
             .addAddress(TUN_ADDRESS, 32)
             .addDnsServer(FAKE_DNS)
             .addRoute(FAKE_DNS, 32) // only DNS to our fake server enters the tunnel
             .setBlocking(true)
-        for (pkg in prefs.adBlockExcludedApps) runCatching { builder.addDisallowedApplication(pkg) }
+        if (checking != null) {
+            // App ad check: only the app being checked goes through Goosle, so every lookup seen is that app's.
+            runCatching { builder.addAllowedApplication(checking) }
+        } else {
+            for (pkg in prefs.adBlockExcludedApps) runCatching { builder.addDisallowedApplication(pkg) }
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
 
         tun = runCatching { builder.establish() }.getOrNull()
@@ -76,8 +89,13 @@ class AdBlockService : VpnService() {
             return
         }
         running = true
-        status = "on"
+        status = if (checking != null) "checking" else "on"
         reader = Thread({ loop(fd, prefs) }, "goosle-dns").also { it.start() }
+
+        // Keep the lists fresh: download the stronger list once, then refresh weekly.
+        if (Blocklist.needsUpdate(this)) Thread {
+            runCatching { Blocklist.update(this) }.onFailure { Log.w(TAG, "List update failed: ${it.message}") }
+        }.start()
     }
 
     private fun stopBlocking() {
@@ -101,7 +119,9 @@ class AdBlockService : VpnService() {
             val q = Dns.parseQuery(packet) ?: continue
 
             val allowed = Blocklist.isAllowed(q.name, prefs)
-            if (!allowed && Blocklist.isBlocked(q.name, prefs)) {
+            val blocked = !allowed && Blocklist.isBlocked(q.name, prefs)
+            if (checkingPackage != null) AdCheck.seen(q.name, blocked)
+            if (blocked) {
                 record(q.name)
                 write(output, Dns.blockedResponse(packet, q))
                 continue
@@ -140,6 +160,10 @@ class AdBlockService : VpnService() {
     companion object {
         private const val TAG = "GoosleAdBlock"
         const val ACTION_STOP = "app.goosle.adblock.STOP"
+        const val ACTION_RESTART = "app.goosle.adblock.RESTART"
+
+        /** The app being checked by App ad check, or null. */
+        @Volatile var checkingPackage: String? = null
         private const val TUN_ADDRESS = "10.111.222.1"
         private const val FAKE_DNS = "10.111.222.2"
 
@@ -157,6 +181,11 @@ class AdBlockService : VpnService() {
         fun stop(ctx: Context) {
             ctx.startService(Intent(ctx, AdBlockService::class.java).setAction(ACTION_STOP))
         }
+
+        /** Applies changed settings (like apps that skip the blocker) by rebuilding the tunnel. */
+        fun restart(ctx: Context) {
+            ctx.startService(Intent(ctx, AdBlockService::class.java).setAction(ACTION_RESTART))
+        }
     }
 }
 
@@ -166,10 +195,18 @@ class AdBlockService : VpnService() {
 
 object Blocklist {
     @Volatile private var domains: Set<String> = emptySet()
+    @Volatile private var encryptedDns: Set<String> = emptySet()
     @Volatile var source: String = "not loaded"
         private set
 
-    const val UPDATE_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+    /** Downloaded on top of the built-in list, and refreshed weekly. */
+    val UPDATE_URLS = listOf(
+        // HaGeZi's Multi PRO: ~220k ad, tracker, scam and malware domains (wildcard: each covers its subdomains).
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt",
+        // Steven Black's unified hosts list.
+        "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+    )
+    private const val WEEK_MS = 7L * 24 * 3600 * 1000
 
     private fun file(ctx: Context) = File(ctx.filesDir, "blocklist.txt")
 
@@ -179,9 +216,10 @@ object Blocklist {
     fun load(ctx: Context, force: Boolean = false) {
         if (domains.isNotEmpty() && !force) return
         val f = file(ctx)
-        val text = if (f.exists()) f.readText().also { source = "updated list" }
+        val text = if (f.exists()) f.readText().also { source = "updated lists" }
         else ctx.assets.open("blocklist.txt").bufferedReader().readText().also { source = "built-in list" }
-        domains = parse(text) + mobileAdNetworks(ctx)
+        domains = parse(text) + asset(ctx, "mobile-ads.txt")
+        encryptedDns = asset(ctx, "encrypted-dns.txt")
     }
 
     /** Accepts plain domain lists and hosts files ("0.0.0.0 example.com"). */
@@ -192,27 +230,41 @@ object Blocklist {
             if (line.isEmpty()) return@forEach
             val parts = line.split(Regex("\\s+"))
             val d = (if (parts.size >= 2 && (parts[0] == "0.0.0.0" || parts[0] == "127.0.0.1")) parts[1] else parts[0]).lowercase()
-            if (d.contains('.') && d != "0.0.0.0" && d != "localhost") out.add(d)
+            if (d.contains('.') && d != "0.0.0.0" && d != "localhost") out.add(d.removePrefix("*."))
         }
         return out
     }
 
-    /** Ad networks used inside apps and games (AdMob, Unity, AppLovin…), always added on top. */
-    private fun mobileAdNetworks(ctx: Context): Set<String> =
-        runCatching { parse(ctx.assets.open("mobile-ads.txt").bufferedReader().readText()) }.getOrDefault(emptySet())
+    private fun asset(ctx: Context, name: String): Set<String> =
+        runCatching { parse(ctx.assets.open(name).bufferedReader().readText()) }.getOrDefault(emptySet())
 
-    /** Downloads the latest list. Call off the main thread. Returns the number of domains. */
+    fun needsUpdate(ctx: Context): Boolean {
+        val f = file(ctx)
+        return !f.exists() || System.currentTimeMillis() - f.lastModified() > WEEK_MS
+    }
+
+    /** Downloads the latest lists. Call off the main thread. Returns the number of domains. */
     fun update(ctx: Context): Int {
-        val conn = URL(UPDATE_URL).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        val text = conn.inputStream.bufferedReader().use { it.readText() }
-        val parsed = parse(text)
-        require(parsed.size > 10_000) { "List looks wrong (${parsed.size} entries)" }
-        file(ctx).writeText(parsed.joinToString("\n"))
-        domains = parsed + mobileAdNetworks(ctx)
-        source = "updated list"
-        return parsed.size
+        val all = HashSet<String>(400_000)
+        var ok = 0
+        for (url in UPDATE_URLS) {
+            runCatching {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 60000
+                val parsed = parse(conn.inputStream.bufferedReader().use { it.readText() })
+                require(parsed.size > 10_000) { "List looks wrong (${parsed.size} entries)" }
+                all += parsed
+                ok++
+            }
+        }
+        require(ok > 0) { "Couldn't download the lists" }
+        // Keep the built-in list too, in case a download was partial.
+        all += parse(ctx.assets.open("blocklist.txt").bufferedReader().readText())
+        file(ctx).writeText(all.joinToString("\n"))
+        domains = all + asset(ctx, "mobile-ads.txt")
+        source = "updated lists"
+        return domains.size
     }
 
     private fun matches(name: String, set: Collection<String>): Boolean {
@@ -225,7 +277,8 @@ object Blocklist {
         }
     }
 
-    fun isBlocked(name: String, prefs: Prefs) = matches(name, domains) || matches(name, prefs.adBlockExtraDomains)
+    fun isBlocked(name: String, prefs: Prefs) = matches(name, domains) || matches(name, prefs.adBlockExtraDomains) ||
+        (prefs.adBlockStopBypass && matches(name, encryptedDns))
     fun isAllowed(name: String, prefs: Prefs) = matches(name, prefs.adBlockAllowedDomains)
 }
 

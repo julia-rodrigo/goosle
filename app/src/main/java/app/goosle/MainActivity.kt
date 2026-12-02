@@ -114,6 +114,7 @@ fun Home(prefs: Prefs) {
                 SlopCard(prefs, refresh)
                 YouTubeCard(ctx, prefs, refresh)
                 AdBlockCard(ctx, prefs, refresh)
+                ExtrasCard(ctx)
                 Breaks(prefs, refresh)
                 Today(prefs)
                 Extras(ctx, prefs, refresh)
@@ -313,6 +314,31 @@ private fun YouTubeCard(ctx: Context, prefs: Prefs, refresh: () -> Unit) {
     }
 }
 
+/** The phone's Private DNS hostname when set to a specific provider (which bypasses the blocker), else null. */
+private fun privateDnsHostname(ctx: Context): String? = runCatching {
+    val mode = Settings.Global.getString(ctx.contentResolver, "private_dns_mode")
+    if (mode == "hostname") Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") else null
+}.getOrNull()
+
+@Composable
+private fun ExtrasCard(ctx: Context) {
+    Card {
+        Text("App ad check", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Text(
+            "Still seeing ads in an app? Check it: use the app for a minute, and Goosle shows every server it used and lets you block its ad servers.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, AdCheckActivity::class.java)) }) { Text("Check an app") }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(vertical = 6.dp))
+        Text("Anime", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+        Text(
+            "Search any anime or episode and see where to watch it legally. Free official episodes play ad-free in Goosle.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = { ctx.startActivity(Intent(ctx, AnimeActivity::class.java)) }) { Text("Open anime") }
+    }
+}
+
 /* -------------------------------------------------------------------- */
 /* Ad blocker                                                            */
 /* -------------------------------------------------------------------- */
@@ -373,11 +399,20 @@ private fun AdBlockCard(ctx: Context, prefs: Prefs, refresh: () -> Unit) {
             Switch(checked = prefs.adBlock, onCheckedChange = ::setOn)
         }
 
+        if (prefs.adBlock && privateDnsHostname(ctx) != null) {
+            Note(
+                "Private DNS is set to “${privateDnsHostname(ctx)}”, which lets apps skip Goosle's ad blocker. " +
+                    "Set it to Automatic or Off: Settings → Network → Private DNS.",
+            )
+            OutlinedButton(onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }) {
+                Text("Open network settings")
+            }
+        }
         if (prefs.adBlock) {
             Blocklist.load(ctx)
             Text(
                 "Blocked ${"%,d".format(AdBlockService.blockedCount.get())} ad and tracker requests since it started. " +
-                    "Using ${"%,d".format(Blocklist.size)} domains (${Blocklist.source}).",
+                    "Using ${"%,d".format(Blocklist.size)} ad and tracker domains (${Blocklist.source}, refreshed weekly).",
                 fontSize = 14.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -443,6 +478,11 @@ private fun AdBlockCard(ctx: Context, prefs: Prefs, refresh: () -> Unit) {
                     }
                 }
             }
+            ToggleRow(
+                "Stop apps from skipping the blocker",
+                prefs.adBlockStopBypass,
+                "Blocks private encrypted-DNS services, so browsers and apps can't get around Goosle.",
+            ) { prefs.adBlockStopBypass = it; refresh() }
             Text("Allowed domains (never blocked)", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
             WordList(prefs.adBlockAllowedDomains, "e.g. example.com", onChange = { prefs.adBlockAllowedDomains = it; refresh() })
             Text("Extra domains to block", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))

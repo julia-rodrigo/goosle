@@ -135,6 +135,11 @@ class Prefs(context: Context) {
         get() = list("adblock.extra")
         set(v) = putList("adblock.extra", v)
 
+    /** Block private encrypted-DNS services so apps can't skip the blocker. */
+    var adBlockStopBypass: Boolean
+        get() = sp.getBoolean("adblock.stopBypass", true)
+        set(v) = sp.edit().putBoolean("adblock.stopBypass", v).apply()
+
     /** Apps whose traffic skips the blocker entirely (package names), for apps that break. */
     var adBlockExcludedApps: List<String>
         get() = list("adblock.exclude")

@@ -1,0 +1,27 @@
+# Private encrypted-DNS services. Apps and browsers that use these skip the phone's
+# address lookups, and so skip Goosle's ad blocker. Blocking them makes apps fall back
+# to the normal lookups. Each entry also covers its subdomains.
+dns.google
+dns.google.com
+cloudflare-dns.com
+one.one.one.one
+dns.quad9.net
+doh.opendns.com
+doh.familyshield.opendns.com
+dns.nextdns.io
+doh.cleanbrowsing.org
+dns.adguard-dns.com
+dns.adguard.com
+doh.mullvad.net
+dns.mullvad.net
+dns.controld.com
+freedns.controld.com
+doh.dns.sb
+dns.alidns.com
+doh.pub
+dns0.eu
+dns.digitale-gesellschaft.ch
+doh.libredns.gr
+dns.switch.ch
+doh.applied-privacy.net
+dns.njal.la
